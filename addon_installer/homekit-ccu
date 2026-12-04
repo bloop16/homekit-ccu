@@ -237,6 +237,10 @@ background_install() {
 
 # Uninstall all configurations
 uninstall_config() {
+  # the ports the configuration opened for the bridges (lib/util/firewallPorts.js), read before
+  # the configuration is deleted; the firewall script takes only the numbers in it
+  OWNED_PORTS=$(cat "${ADDONCFG_DIR}/firewall-ports" 2>/dev/null)
+
   #remove_addon_config
   log "uninstall" "Removing addon config."
   rm -rf ${ADDONCFG_DIR}
@@ -252,12 +256,18 @@ uninstall_config() {
   # remove_firewall_ports
   if [ -f "${FIREWALL_LIB}" ]; then
     log "uninstall" "Removing firewall ports."
-    tclsh - <<'EOF'
+    OWNED_PORTS="${OWNED_PORTS}" tclsh - <<'EOF'
 source /lib/libfirewall.tcl
 Firewall_loadConfiguration
 global Firewall_USER_PORTS
 set before $Firewall_USER_PORTS
-foreach port {9874 49874 9950 9951 9952 9953 9954 9955 9956 9957 9958 9959 9960 9961 9962 9963 9964 9965 9966 9967 9968 9969 9970 9971 9972 9973 9974 9975 9976 9977 9978 9979} {
+set owned {}
+if {[info exists ::env(OWNED_PORTS)]} {
+  foreach port [split $::env(OWNED_PORTS)] {
+    if {[string is digit -strict $port]} { lappend owned $port }
+  }
+}
+foreach port [concat {9875 9874 49874 9950 9951 9952 9953 9954 9955 9956 9957 9958 9959 9960 9961 9962 9963 9964 9965 9966 9967 9968 9969 9970 9971 9972 9973 9974 9975 9976 9977 9978 9979} $owned] {
   set idx [lsearch $Firewall_USER_PORTS $port]
   if {$idx != -1} {
     set Firewall_USER_PORTS [lreplace $Firewall_USER_PORTS $idx $idx]

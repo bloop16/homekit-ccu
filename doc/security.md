@@ -22,6 +22,7 @@ When you upgrade from hap-homematic or homekit-ccu 0.0.x, the check is turned on
 - *Install ffmpeg* downloads one pinned build of the Homebridge project over https only and installs it only when its SHA-256 matches the one in the add-on; nothing else is unpacked or run.
 - A picture upload for a doorbell needs a valid session (checked before the upload), at most 10 MB, and is kept only when it decodes as PNG or JPEG. A picture file named in the settings has to end in .png, .jpg or .jpeg; pictures are decoded with size limits before they are drawn.
 - The UDP ports 9950–9979 for the return channel of live video are opened in the CCU firewall only while there is a video doorbell.
+- The ports HomeKit-CCU opens in the CCU firewall are listed in `firewall-ports` in its configuration folder. When a bridge is gone, its port is closed again, and an uninstall closes all of them; ports it did not open are left alone. On the first start after the update that brought this list it also closes ports between 9877 and 9949 that an older version left open for a bridge that is gone, unless something listens on them. Ports in `"firewallKeepPorts": [9900]` in `config.json` are never closed, for an add-on of your own in that range.
 - CCU session ids, HomeKit setup codes and passwords in URLs are not written to the log; the log file is readable by root only.
 - With the session check turned off, the API only answers requests to the CCU's own addresses and names, so a web page cannot reach it by pointing its own domain at the CCU (DNS rebinding).
 

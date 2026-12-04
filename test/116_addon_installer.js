@@ -40,7 +40,7 @@ echo '{}' > package-lock.json`,
   lighttpd: '#!/bin/sh\necho "lighttpd $*" >> "$STUB_CALLS"',
   logger: '#!/bin/sh\nexit 0',
   // records the Tcl scripts the installer hands over (the firewall), one after the other
-  tclsh: '#!/bin/sh\n{ cat; echo "#--- end of script"; } >> "$STUB_CALLS.tcl"',
+  tclsh: '#!/bin/sh\n{ cat; echo "#--- end of script"; } >> "$STUB_CALLS.tcl"\necho "tclsh OWNED_PORTS=$OWNED_PORTS" >> "$STUB_CALLS"',
   sleep: '#!/bin/sh\nexit 0'
 }
 
@@ -154,12 +154,29 @@ describe('HomeKit-CCU addon installer', () => {
       const scripts = t.tclScripts()
       expect(scripts.length).to.be(2)
       expect(scripts[0]).to.contain('foreach port {9874 49874} {')
-      expect(scripts[1]).to.contain('foreach port {9874 49874 9950 ')
+      expect(scripts[1]).to.contain('foreach port [concat {9875 9874 49874 9950 ')
       scripts.forEach(script => {
         expect(script).to.contain('set before $Firewall_USER_PORTS\n')
         expect(script).to.contain('if {$Firewall_USER_PORTS ne $before} {\n  Firewall_saveConfiguration\n  Firewall_configureFirewall\n}')
         expect(script.split('Firewall_configureFirewall').length).to.be(2)
       })
+    })
+
+    // the configuration keeps the ports it opened in firewall-ports (lib/util/firewallPorts.js, #59)
+    it('closes the ports the configuration opened on uninstall, read before the configuration is deleted', () => {
+      fs.writeFileSync(t.firewallLib, '')
+      const configDir = path.join(t.root, 'config', 'addons', 'homekit-ccu')
+      fs.mkdirSync(configDir, { recursive: true })
+      fs.writeFileSync(path.join(configDir, 'firewall-ports'), '9877 9878\n')
+      expect(t.run('uninstall').status).to.be(0)
+      expect(fs.existsSync(configDir)).to.be(false)
+      expect(t.callLog()).to.contain('tclsh OWNED_PORTS=9877 9878\n')
+    })
+
+    it('closes only the fixed ports on uninstall without firewall-ports', () => {
+      fs.writeFileSync(t.firewallLib, '')
+      expect(t.run('uninstall').status).to.be(0)
+      expect(t.callLog()).to.contain('tclsh OWNED_PORTS=\n')
     })
 
     // runs the scripts in a real tclsh against a stand-in of libfirewall.tcl, where there is one
@@ -184,6 +201,14 @@ describe('HomeKit-CCU addon installer', () => {
       expect(run(installScript, '9877 9874 9878 49874')).to.be('saved\napplied 9877 9878')
       expect(run(uninstallScript, '9877 9878')).to.be('')
       expect(run(uninstallScript, '9877 9950 9951')).to.be('saved\napplied 9877')
+      // the ports of firewall-ports, nothing but numbers taken from it
+      const withOwned = (ports, owned) => childProcess.execFileSync('tclsh', [], {
+        input: uninstallScript.replace('source /lib/libfirewall.tcl', `source {${lib}}`),
+        env: { ...process.env, PORTS: ports, OWNED_PORTS: owned }
+      }).toString().trim()
+      expect(withOwned('2010 9877 9878 1883 9950', '9877 9878\n')).to.be('saved\napplied 2010 1883')
+      expect(withOwned('2010 9877 9878', '9878 ]; exec reboot; [ {9877} 9877x')).to.be('saved\napplied 2010 9877')
+      expect(withOwned('2010 1883', '9877 9878')).to.be('')
     })
   })
 
