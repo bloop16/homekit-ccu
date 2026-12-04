@@ -151,6 +151,24 @@ describe('HomeKit-CCU video doorbell in a bridge, stream ports the firewall open
       expect(portsFor({ mappings: {} }).removed).to.eql([9875, 9874, 49874, ...streamPorts()])
     })
 
+    it('applies the firewall only when the list of ports changed', () => {
+      const scripts = []
+      const service = Object.create(ConfigurationService.prototype)
+      service.log = { info () {}, warn () {}, error () {}, debug () {} }
+      service.bridges = [{ port: 9877 }]
+      service.loadSettings = () => ({ mappings: {} })
+      service.runFirewallTcl = (tcl) => scripts.push(tcl)
+      service.ensureFirewallPorts()
+      service.removeFirewallPort(9877)
+      expect(scripts.length).to.be(2)
+      scripts.forEach(script => {
+        expect(script).to.contain('set before $Firewall_USER_PORTS')
+        // saving and applying sit inside the check, and only there
+        expect(script).to.contain('if {$Firewall_USER_PORTS ne $before} {\n  Firewall_saveConfiguration\n  Firewall_configureFirewall\n}')
+        expect(script.match(/Firewall_configureFirewall/g).length).to.be(1)
+      })
+    })
+
     it('closes the stream ports when the add-on is uninstalled, not on an update', () => {
       const installer = fs.readFileSync(path.join(__dirname, '..', 'addon_installer', 'homekit-ccu'), 'utf8')
       const block = (name) => installer.slice(installer.indexOf('\n' + name + '() {'), installer.indexOf('\n}\n', installer.indexOf('\n' + name + '() {')))
