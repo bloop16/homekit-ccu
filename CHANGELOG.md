@@ -6,6 +6,8 @@ All notable changes to HomeKit-CCU are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-04
+
 ### Changed
 - HomeKit-CCU uses HAP-NodeJS 2.3.1, the HomeKit library, a correctness and security release ([release notes](https://github.com/homebridge/hap-nodejs/releases/tag/v2.3.1), [#51](https://github.com/bloop16/homekit-ccu/issues/51)). Pairing a new device is hardened (the key of the handshake now includes the setup code), and the files of the HomeKit pairing in the configuration folder can only be read by their owner. A damaged file of the pairing no longer stops the start but is set aside as `.<name>.corrupt-<time>` in the `persist` folder. Existing pairings stay as they are.
 
