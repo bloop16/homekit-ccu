@@ -6,6 +6,9 @@ All notable changes to HomeKit-CCU are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- HomeKit-CCU uses HAP-NodeJS 2.3.1, the HomeKit library, a correctness and security release ([release notes](https://github.com/homebridge/hap-nodejs/releases/tag/v2.3.1), [#51](https://github.com/bloop16/homekit-ccu/issues/51)). Pairing a new device is hardened (the key of the handshake now includes the setup code), and the files of the HomeKit pairing in the configuration folder can only be read by their owner. A damaged file of the pairing no longer stops the start but is set aside as `.<name>.corrupt-<time>` in the `persist` folder. Existing pairings stay as they are.
+
 ### Fixed
 - The syslog of the CCU got the error messages `iptables: Chain already exists` and `ip6tables: Chain already exists` (as `user.err`) each time the add-on started or saved a new bridge, although nothing was wrong ([#50](https://github.com/bloop16/homekit-ccu/issues/50)). They come from the firewall of OpenCCU, which creates its `local-only` chain again whenever the firewall is applied. The add-on applied it on every start; now it does so only when the list of open ports really changes, so when its ports are already open the firewall is left alone and nothing is logged. Adding or removing a bridge can still log the two lines once, as that is OpenCCU applying the new ports.
 
