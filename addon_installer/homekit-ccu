@@ -19,6 +19,8 @@ LIGHTTPD_ANGEL_PIDFILE=/var/run/lighttpd-angel.pid
 MONIT_DIR=/usr/local/etc
 MONIT_BIN=/usr/bin/monit
 HM_ADDONS_CFG=/etc/config/hm_addons.cfg
+# the firewall library of OpenCCU (Tcl)
+FIREWALL_LIB=/lib/libfirewall.tcl
 # ffmpeg installed from the configuration for the video doorbell; kept on updates
 FFMPEG_DIR=/usr/local/addons/homekit-ccu-ffmpeg
 # leftovers of hap-homematic, the name of this addon before the rename. update_script refuses to
@@ -181,20 +183,25 @@ install() {
   touch ${ADDON_DIR}/.nobackup
 
   # older versions opened the ports 9874/49874 for the configuration; it now goes through the
-  # WebUI (lighttpd), so close them again (TCL library, persists through WebUI saves)
-  if [ -f /lib/libfirewall.tcl ]; then
+  # WebUI (lighttpd), so close them again (TCL library, persists through WebUI saves). The
+  # firewall is saved and applied only when that changes the list: applying it makes the CCU log
+  # "iptables: Chain already exists" as user.err, on every install otherwise (as in the server)
+  if [ -f "${FIREWALL_LIB}" ]; then
     tclsh - <<'EOF'
 source /lib/libfirewall.tcl
 Firewall_loadConfiguration
 global Firewall_USER_PORTS
+set before $Firewall_USER_PORTS
 foreach port {9874 49874} {
   set idx [lsearch $Firewall_USER_PORTS $port]
   if {$idx != -1} {
     set Firewall_USER_PORTS [lreplace $Firewall_USER_PORTS $idx $idx]
   }
 }
-Firewall_saveConfiguration
-Firewall_configureFirewall
+if {$Firewall_USER_PORTS ne $before} {
+  Firewall_saveConfiguration
+  Firewall_configureFirewall
+}
 EOF
   fi
 
@@ -243,20 +250,23 @@ uninstall_config() {
   reload_lighttpd
 
   # remove_firewall_ports
-  if [ -f /lib/libfirewall.tcl ]; then
+  if [ -f "${FIREWALL_LIB}" ]; then
     log "uninstall" "Removing firewall ports."
     tclsh - <<'EOF'
 source /lib/libfirewall.tcl
 Firewall_loadConfiguration
 global Firewall_USER_PORTS
+set before $Firewall_USER_PORTS
 foreach port {9874 49874 9950 9951 9952 9953 9954 9955 9956 9957 9958 9959 9960 9961 9962 9963 9964 9965 9966 9967 9968 9969 9970 9971 9972 9973 9974 9975 9976 9977 9978 9979} {
   set idx [lsearch $Firewall_USER_PORTS $port]
   if {$idx != -1} {
     set Firewall_USER_PORTS [lreplace $Firewall_USER_PORTS $idx $idx]
   }
 }
-Firewall_saveConfiguration
-Firewall_configureFirewall
+if {$Firewall_USER_PORTS ne $before} {
+  Firewall_saveConfiguration
+  Firewall_configureFirewall
+}
 EOF
   fi
 
