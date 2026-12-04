@@ -84,6 +84,15 @@ Bridges, devices and the HomeKit pairing come back, so rooms and automations sta
 
 Something does not work or a device is missing? Open an [issue](https://github.com/bloop16/homekit-ccu/issues/new) and attach the relevant part of `/var/log/homekit-ccu.log`.
 
+## Support
+
+homekit-ccu is maintained in spare time. If you would like to support the work, you can send something via PayPal to one of its maintainers:
+
+- [@bloop16](https://github.com/bloop16): [paypal.me/bloop16](https://www.paypal.me/bloop16)
+- [@StefanRiese](https://github.com/StefanRiese): [paypal.me/stefanriese](https://www.paypal.me/stefanriese)
+
+Bug reports with logs and tests on real devices help just as much.
+
 ## Credits
 
 homekit-ccu continues [hap-homematic](https://github.com/thkl/hap-homematic) by Thomas Kluge ([@thkl](https://github.com/thkl)) and the OpenCCU port by Jochen Britz ([Britz/homekit-ccu](https://github.com/Britz/homekit-ccu)). The icon was made by @roe1974. Licensed under the [MIT license](LICENSE).
