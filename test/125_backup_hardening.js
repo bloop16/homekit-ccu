@@ -129,9 +129,10 @@ describe('HomeKit-CCU backup hardening', () => {
       const { service } = makeService()
       const scripts = []
       service.runFirewallTcl = (script) => scripts.push(script)
+      service.firewallStateDirectory = null
       service.bridges = [{ port: 9877 }, { port: '9878' }, { port: '1]; exec rm -rf /; #' }]
+      service.loadSettings = () => ({ firewallKeepPorts: ['1]; exec reboot; #'] })
       service.ensureFirewallPorts()
-      service.removeFirewallPort('1]; exec reboot; #')
       expect(scripts[0]).to.contain('foreach port {9877 9878} {')
       // the configuration goes through the WebUI: its old ports are closed like the event server port,
       // the stream ports while there is no video doorbell

@@ -130,6 +130,7 @@ describe('HomeKit-CCU video doorbell in a bridge, stream ports the firewall open
       const service = Object.create(ConfigurationService.prototype)
       service.log = { info () {}, warn () {}, error () {}, debug () {} }
       service.bridges = [{ port: 9877 }, { port: 9879 }]
+      service.firewallStateDirectory = null
       service.loadSettings = () => config
       let script
       service.runFirewallTcl = (tcl) => { script = tcl }
@@ -156,11 +157,11 @@ describe('HomeKit-CCU video doorbell in a bridge, stream ports the firewall open
       const service = Object.create(ConfigurationService.prototype)
       service.log = { info () {}, warn () {}, error () {}, debug () {} }
       service.bridges = [{ port: 9877 }]
+      service.firewallStateDirectory = null
       service.loadSettings = () => ({ mappings: {} })
       service.runFirewallTcl = (tcl) => scripts.push(tcl)
       service.ensureFirewallPorts()
-      service.removeFirewallPort(9877)
-      expect(scripts.length).to.be(2)
+      expect(scripts.length).to.be(1)
       scripts.forEach(script => {
         expect(script).to.contain('set before $Firewall_USER_PORTS')
         // saving and applying sit inside the check, and only there
@@ -171,8 +172,9 @@ describe('HomeKit-CCU video doorbell in a bridge, stream ports the firewall open
 
     it('closes the stream ports when the add-on is uninstalled, not on an update', () => {
       const installer = fs.readFileSync(path.join(__dirname, '..', 'addon_installer', 'homekit-ccu'), 'utf8')
-      const block = (name) => installer.slice(installer.indexOf('\n' + name + '() {'), installer.indexOf('\n}\n', installer.indexOf('\n' + name + '() {')))
-      expect(block('uninstall_config')).to.contain('foreach port {9874 49874 ' + streamPorts().join(' ') + '}')
+      // a function ends at the first closing brace on its own line followed by a blank line
+      const block = (name) => installer.slice(installer.indexOf('\n' + name + '() {'), installer.indexOf('\n}\n\n', installer.indexOf('\n' + name + '() {')))
+      expect(block('uninstall_config')).to.contain('foreach port [concat {9875 9874 49874 ' + streamPorts().join(' ') + '} $owned]')
       // an update keeps them open for the video doorbells
       expect(block('install')).to.not.contain('9950')
     })
