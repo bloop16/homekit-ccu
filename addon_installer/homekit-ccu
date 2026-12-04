@@ -148,6 +148,11 @@ install() {
     log "install" "ERROR: npm install left no ${MODULE_DIR}/index.js, see ${LOGFILE}"
     return 1
   }
+  # the package is only needed by this install, and the configuration folder is part of every
+  # CCU backup: it would add its full size (3.4 MB, already compressed) to each of them. A failed
+  # install returned above and keeps it, so it can be run again.
+  rm -f "${ADDONCFG_DIR}/etc/homekit-ccu.tgz"
+  rmdir "${ADDONCFG_DIR}/etc" 2>/dev/null
 
   remove_legacy_hap_homematic
 
@@ -303,13 +308,12 @@ uninstall() {
 }
 
 # Deletes the configuration, the cached CCU data and the HomeKit pairing, and starts again as
-# after a new installation. Only etc/ stays: it holds the package of the installation. The
-# server is stopped first, its bridges would otherwise write their pairing data again.
+# after a new installation. The server is stopped first, its bridges would otherwise write their pairing data again.
 reset() {
   log "reset" "Resetting HomeKit-CCU, the configuration and the HomeKit pairing are deleted."
   stop
   if [ -d "${ADDONCFG_DIR}" ]; then
-    find "${ADDONCFG_DIR}" -mindepth 1 -maxdepth 1 ! -name etc -exec rm -rf {} +
+    find "${ADDONCFG_DIR}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   fi
   log "reset" "Reset complete."
   start

@@ -8,6 +8,7 @@ All notable changes to HomeKit-CCU are listed here. The format follows
 
 ### Fixed
 - The syslog of the CCU got the error messages `iptables: Chain already exists` and `ip6tables: Chain already exists` (as `user.err`) each time the add-on started or saved a new bridge, although nothing was wrong ([#50](https://github.com/bloop16/homekit-ccu/issues/50)). They come from the firewall of OpenCCU, which creates its `local-only` chain again whenever the firewall is applied. The add-on applied it on every start; now it does so only when the list of open ports really changes, so when its ports are already open the firewall is left alone and nothing is logged. Adding or removing a bridge can still log the two lines once, as that is OpenCCU applying the new ports.
+- The package of the add-on (`etc/homekit-ccu.tgz`, 3.4 MB) stayed in the configuration folder after the installation, so it was part of every CCU backup and added its full size to it, as it is already compressed ([#54](https://github.com/bloop16/homekit-ccu/issues/54)). The install only needs it while it runs; it is deleted after a successful install now (an update copies a new one anyway), and the next update removes the one of an older version. A failed install keeps it.
 
 ## [0.2.2] - 2026-11-09
 

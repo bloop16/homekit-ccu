@@ -111,6 +111,29 @@ describe('HomeKit-CCU addon installer', () => {
     expect(t.log()).to.contain('Installation complete.')
   })
 
+  // the configuration folder is part of every CCU backup (#54)
+  describe('package in the configuration folder', () => {
+    const pkg = () => path.join(t.root, 'config', 'addons', 'homekit-ccu', 'etc', 'homekit-ccu.tgz')
+    beforeEach(() => {
+      fs.mkdirSync(path.dirname(pkg()), { recursive: true })
+      fs.writeFileSync(pkg(), 'package')
+    })
+
+    it('is removed after a successful install, with its empty folder', () => {
+      expect(t.run('install').status).to.be(0)
+      expect(fs.existsSync(pkg())).to.be(false)
+      expect(fs.existsSync(path.dirname(pkg()))).to.be(false)
+      expect(t.log()).to.contain('Installation complete.')
+    })
+
+    it('stays after a failed install, so it can run again', () => {
+      expect(t.run('install', { STUB_NPM: 'fail' }).status).not.to.be(0)
+      expect(fs.readFileSync(pkg(), 'utf8')).to.be('package')
+      expect(t.run('install', { STUB_NPM: 'noindex' }).status).not.to.be(0)
+      expect(fs.existsSync(pkg())).to.be(true)
+    })
+  })
+
   // the ffmpeg the add-on installed for the video doorbell (lib/util/ffmpegInstaller.js)
   it('keeps the installed ffmpeg on an update and removes it with the add-on', () => {
     fs.mkdirSync(t.ffmpegDir, { recursive: true })
@@ -121,18 +144,15 @@ describe('HomeKit-CCU addon installer', () => {
     expect(fs.existsSync(t.ffmpegDir)).to.be(false)
   })
 
-  it('reset deletes the configuration and the pairing but keeps the package, stopping the server first', () => {
+  it('reset deletes the configuration and the pairing, stopping the server first', () => {
     const configDir = path.join(t.root, 'config', 'addons', 'homekit-ccu')
-    fs.mkdirSync(path.join(configDir, 'etc'), { recursive: true })
-    fs.mkdirSync(path.join(configDir, 'persist'))
-    fs.writeFileSync(path.join(configDir, 'etc', 'homekit-ccu.tgz'), '')
+    fs.mkdirSync(path.join(configDir, 'persist'), { recursive: true })
     fs.writeFileSync(path.join(configDir, 'config.json'), '{}')
     fs.writeFileSync(path.join(configDir, 'persist', 'AccessoryInfo.0E1234567890.json'), '{}')
     fs.writeFileSync(path.join(configDir, '.hidden'), '')
     const res = t.run('reset')
     expect(res.status).to.be(0)
-    expect(fs.readdirSync(configDir)).to.eql(['etc'])
-    expect(fs.existsSync(path.join(configDir, 'etc', 'homekit-ccu.tgz'))).to.be(true)
+    expect(fs.readdirSync(configDir)).to.eql([])
     const daemon = t.callLog().split('\n').filter(line => line.startsWith('start-stop-daemon'))
     expect(daemon[0]).to.contain('--stop')
     expect(daemon[daemon.length - 1]).to.contain('--start')
