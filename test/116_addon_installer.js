@@ -39,7 +39,8 @@ echo '{}' > package-lock.json`,
   killall: '#!/bin/sh\necho "killall $*" >> "$STUB_CALLS"',
   lighttpd: '#!/bin/sh\necho "lighttpd $*" >> "$STUB_CALLS"',
   logger: '#!/bin/sh\nexit 0',
-  tclsh: '#!/bin/sh\ncat > /dev/null',
+  // records the Tcl scripts the installer hands over (the firewall), one after the other
+  tclsh: '#!/bin/sh\n{ cat; echo "#--- end of script"; } >> "$STUB_CALLS.tcl"',
   sleep: '#!/bin/sh\nexit 0'
 }
 
@@ -61,6 +62,7 @@ const setup = () => {
     MONIT_DIR: `${root}/monit`,
     MONIT_BIN: `${bin}/monit`,
     HM_ADDONS_CFG: `${root}/hm_addons.cfg`,
+    FIREWALL_LIB: `${root}/libfirewall.tcl`,
     FFMPEG_DIR: `${root}/addons/homekit-ccu-ffmpeg`
   }
   let script = fs.readFileSync(INSTALLER, 'utf8')
@@ -79,6 +81,7 @@ const setup = () => {
     moduleDir: path.join(addonDir, 'node_modules', 'homekit-ccu'),
     logfile: vars.LOGFILE,
     calls: path.join(root, 'calls'),
+    firewallLib: path.join(root, 'libfirewall.tcl'),
     lighttpdInit: path.join(root, 'S50lighttpd'),
     angelPidfile: path.join(root, 'lighttpd-angel.pid'),
     www: path.join(root, 'config', 'addons', 'www', 'homekit-ccu'),
@@ -95,7 +98,9 @@ const setup = () => {
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STUB_CALLS: paths.calls, ...env }
   })
   const read = (file) => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
-  return { ...paths, run, log: () => read(paths.logfile), callLog: () => read(paths.calls) }
+  // the Tcl scripts handed to tclsh, in order
+  const tclScripts = () => read(paths.calls + '.tcl').split('#--- end of script\n').filter(Boolean)
+  return { ...paths, run, log: () => read(paths.logfile), callLog: () => read(paths.calls), tclScripts }
 }
 
 describe('HomeKit-CCU addon installer', () => {
@@ -131,6 +136,54 @@ describe('HomeKit-CCU addon installer', () => {
       expect(fs.readFileSync(pkg(), 'utf8')).to.be('package')
       expect(t.run('install', { STUB_NPM: 'noindex' }).status).not.to.be(0)
       expect(fs.existsSync(pkg())).to.be(true)
+    })
+  })
+
+  // applying the firewall makes the CCU log "iptables: Chain already exists" as user.err
+  describe('firewall', () => {
+    it('is left alone without the firewall library of OpenCCU', () => {
+      expect(t.run('install').status).to.be(0)
+      expect(t.run('uninstall').status).to.be(0)
+      expect(t.tclScripts()).to.eql([])
+    })
+
+    it('is saved and applied by install and uninstall only when the list of ports changes', () => {
+      fs.writeFileSync(t.firewallLib, '')
+      expect(t.run('install').status).to.be(0)
+      expect(t.run('uninstall').status).to.be(0)
+      const scripts = t.tclScripts()
+      expect(scripts.length).to.be(2)
+      expect(scripts[0]).to.contain('foreach port {9874 49874} {')
+      expect(scripts[1]).to.contain('foreach port {9874 49874 9950 ')
+      scripts.forEach(script => {
+        expect(script).to.contain('set before $Firewall_USER_PORTS\n')
+        expect(script).to.contain('if {$Firewall_USER_PORTS ne $before} {\n  Firewall_saveConfiguration\n  Firewall_configureFirewall\n}')
+        expect(script.split('Firewall_configureFirewall').length).to.be(2)
+      })
+    })
+
+    // runs the scripts in a real tclsh against a stand-in of libfirewall.tcl, where there is one
+    const hasTclsh = childProcess.spawnSync('tclsh', [], { input: 'exit 0' }).status === 0
+    ;(hasTclsh ? it : it.skip)('applies the firewall only when a port was really removed (tclsh)', () => {
+      fs.writeFileSync(t.firewallLib, '')
+      expect(t.run('install').status).to.be(0)
+      expect(t.run('uninstall').status).to.be(0)
+      const [installScript, uninstallScript] = t.tclScripts()
+      const lib = path.join(t.root, 'fake-libfirewall.tcl')
+      fs.writeFileSync(lib, [
+        'set Firewall_USER_PORTS $::env(PORTS)',
+        'proc Firewall_loadConfiguration {} {}',
+        'proc Firewall_saveConfiguration {} { puts saved }',
+        'proc Firewall_configureFirewall {} { puts "applied $::Firewall_USER_PORTS" }'
+      ].join('\n'))
+      const run = (script, ports) => childProcess.execFileSync('tclsh', [], {
+        input: script.replace('source /lib/libfirewall.tcl', `source {${lib}}`),
+        env: { ...process.env, PORTS: ports }
+      }).toString().trim()
+      expect(run(installScript, '9877 9878')).to.be('')
+      expect(run(installScript, '9877 9874 9878 49874')).to.be('saved\napplied 9877 9878')
+      expect(run(uninstallScript, '9877 9878')).to.be('')
+      expect(run(uninstallScript, '9877 9950 9951')).to.be('saved\napplied 9877')
     })
   })
 
