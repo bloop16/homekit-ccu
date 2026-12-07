@@ -6,6 +6,9 @@ All notable changes to HomeKit-CCU are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The garage door of the special devices requeried its sensors after 30 seconds when *Sensor requery time* was never saved, although the settings page shows 5 seconds as the default; this is the case for a door that was set up with hap-homematic. It is 5 seconds now, as shown. A time you saved is not changed ([#62](https://github.com/bloop16/homekit-ccu/issues/62)).
+
 ## [0.2.3] - 2026-12-04
 
 ### Changed
