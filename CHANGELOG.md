@@ -8,6 +8,7 @@ All notable changes to HomeKit-CCU are listed here. The format follows
 
 ### Fixed
 - The garage door of the special devices requeried its sensors after 30 seconds when *Sensor requery time* was never saved, although the settings page shows 5 seconds as the default; this is the case for a door that was set up with hap-homematic. It is 5 seconds now, as shown. A time you saved is not changed ([#62](https://github.com/bloop16/homekit-ccu/issues/62)).
+- Each reload of the accessories (saving the configuration, refreshing the CCU cache) added one more listener per mapped system variable, until the add-on was restarted. The replaced accessories kept getting the changes of their variables, and the log showed e.g. `var Update Event V_HzModus will be handled by 5 registered callback` after four reloads ([#64](https://github.com/bloop16/homekit-ccu/issues/64)). A reload now starts with no variable listeners, as it already did for the datapoints of the devices, so each variable has one listener per accessory.
 
 ## [0.2.3] - 2026-12-04
 
