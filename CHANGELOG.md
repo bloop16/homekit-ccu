@@ -6,6 +6,9 @@ All notable changes to HomeKit-CCU are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A system variable shown as sensor (bool variable as contact, motion, leak, occupancy or smoke sensor) has the setting *Reverse the values*. The type *Contact* shows a variable that is on as closed, as hap-homematic did; for a variable like "heating on" that reads the wrong way round ([#64](https://github.com/bloop16/homekit-ccu/issues/64)). With the setting it shows as open. Without it a sensor stays as it is.
+
 ### Fixed
 - The garage door of the special devices requeried its sensors after 30 seconds when *Sensor requery time* was never saved, although the settings page shows 5 seconds as the default; this is the case for a door that was set up with hap-homematic. It is 5 seconds now, as shown. A time you saved is not changed ([#62](https://github.com/bloop16/homekit-ccu/issues/62)).
 
