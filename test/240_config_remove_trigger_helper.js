@@ -111,7 +111,9 @@ describe('HomeKit-CCU ConfigurationService remove the helper program of the vari
     const save = answer()
     await service.processApiCall({ method: 'saveVariableTrigger', datapoint: 'HmIP-RF.HmIP-RCV-1:51.PRESS_SHORT', autoUpdateVarTriggerHelper: 'true' }, save)
     expect(JSON.parse(save.body)).to.eql({ result: 'saved' })
-    expect(sent.map(message => message.topic)).to.eql(['reloadApplicances', 'createTrigger'])
+    // the reload checks the helper program and builds it with the key just saved (#64); a
+    // createTrigger right away would have built it with the key the main process still had
+    expect(sent.map(message => message.topic)).to.eql(['reloadApplicances'])
 
     // before the main process has sent the setting again
     const list = answer()
