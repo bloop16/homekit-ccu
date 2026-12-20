@@ -49,6 +49,12 @@ Groups of the CCU (*Settings → Groups*, devices with the address `INT…`, e.g
 
 HomeKit-CCU reads the members from the group management of the CCU (`groups.gson`). In remote mode this file is not available and groups are shown without their members.
 
+## System variables and the helper program
+
+The CCU does not tell add-ons when a system variable changes. HomeKit-CCU therefore uses a helper program on the CCU, `_hap_autotrigger_`: it watches all mapped variables and presses a virtual key (*Variables → Trigger and helper program*, e.g. `HmIP-RCV-1:10`) when one of them changes. On that key HomeKit-CCU reads all mapped variables again; only those that really changed are updated in Apple Home. So one key serves all variables, whatever they mean. Use the key for nothing else; channel 0 of a virtual remote has no key and cannot be chosen.
+
+A variable that is not in the program, or a program that is not active or presses another key, never reaches Apple Home: the Home app only shows its value when it asks for it. With *Create/Update the CCU helper program* ticked, HomeKit-CCU checks the program after each start and each save and builds it again when it does not fit, for example after a new variable was mapped. The box is on unless it was switched off, also for a configuration from hap-homematic. The box *Helper program* below it shows the state: active or not, the key, and the variables that are missing. *Repair helper program* builds it at once, also with the box off; *Remove helper program* removes it from the CCU and switches the box off.
+
 ## Special devices
 
 *Special devices → New* first asks for the kind: doorbell, video doorbell, garage door from sensors and actors, window from rotary handle and contact, several keys as one device, CCU temperature or CCU duty cycle. CCU temperature is only offered where the system has one: a virtual machine (OVA, Proxmox) has none, the system page of the CCU shows "n/a" there as well. The duty cycle is that of the radio module, from BidCos-RF and HmIP-RF like on the system page of the CCU. The form then shows only the settings of this kind; rarely needed ones (ffmpeg, video size, actor delays) are under *Show advanced settings*. The name of a special device must be unique.

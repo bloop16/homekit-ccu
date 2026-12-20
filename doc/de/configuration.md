@@ -49,6 +49,12 @@ Gruppen der CCU (*Einstellungen → Gruppen*, Geräte mit der Adresse `INT…`, 
 
 HomeKit-CCU liest die Mitglieder aus der Gruppenverwaltung der CCU (`groups.gson`). Im Remote-Modus steht diese Datei nicht zur Verfügung; Gruppen erscheinen dann ohne ihre Mitglieder.
 
+## Systemvariablen und das Hilfsprogramm
+
+Die CCU meldet Add-ons nicht, wenn sich eine Systemvariable ändert. HomeKit-CCU nutzt deshalb ein Hilfsprogramm in der CCU, `_hap_autotrigger_`: Es überwacht alle eingebundenen Variablen und drückt eine virtuelle Taste (*Variablen → Trigger und Hilfsprogramm*, z. B. `HmIP-RCV-1:10`), sobald sich eine davon ändert. Auf diese Taste liest HomeKit-CCU alle eingebundenen Variablen neu; nur die, die sich wirklich geändert haben, werden in Apple Home aktualisiert. Eine Taste reicht also für alle Variablen, egal wofür sie stehen. Die Taste sollte für nichts anderes benutzt werden; Kanal 0 einer virtuellen Fernbedienung hat keine Taste und lässt sich nicht auswählen.
+
+Eine Variable, die nicht im Programm steht, oder ein Programm, das nicht aktiv ist oder eine andere Taste drückt, kommt nie in Apple Home an: Die Home-App zeigt ihren Wert nur, wenn sie ihn selbst abfragt. Mit dem Haken *CCU Hilfsprogramm erzeugen/aktualisieren* prüft HomeKit-CCU das Programm nach jedem Start und jedem Speichern und legt es neu an, wenn es nicht passt, zum Beispiel nachdem eine neue Variable eingebunden wurde. Der Haken ist an, solange er nicht ausgeschaltet wurde, auch bei einer Konfiguration aus hap-homematic. Der Kasten *Hilfsprogramm* darunter zeigt den Zustand: aktiv oder nicht, die Taste und die fehlenden Variablen. *Hilfsprogramm reparieren* legt es sofort an, auch ohne Haken; *Hilfsprogramm entfernen* entfernt es aus der CCU und schaltet den Haken aus.
+
 ## Besondere Geräte
 
 *Besondere Geräte → Neu* fragt zuerst nach der Art: Türklingel, Video-Türklingel, Garagentor aus Sensoren und Aktoren, Fenster aus Drehgriff und Kontakt, mehrere Tasten als ein Gerät, CCU-Temperatur oder CCU Duty Cycle. CCU-Temperatur wird nur angeboten, wenn das System eine hat: Eine virtuelle Maschine (OVA, Proxmox) hat keine, auch die Systemseite der CCU zeigt dort „n/a“. Der Duty Cycle ist der des Funkmoduls, von BidCos-RF und HmIP-RF wie auf der Systemseite der CCU. Das Formular zeigt dann nur die Einstellungen dieser Art; selten gebrauchte (ffmpeg, Videogröße, Verzögerungen der Aktoren) findest du unter *Erweiterte Einstellungen zeigen*. Der Name eines besonderen Geräts muss eindeutig sein.
