@@ -40,13 +40,17 @@ describe('HomeKit-CCU variable listeners on reload', () => {
     .getCharacteristic(Characteristic.ContactSensorState)
 
   it('keeps one listener per variable however often the accessories are reloaded', async () => {
+    // a reload empties _variableAccessories, so the replaced ones are kept here
+    const seen = []
     for (let i = 0; i < 4; i++) {
       await reload()
+      seen.push(...server._variableAccessories)
     }
     expect(server._ccu.variableCallbacks[NAME].length).to.be(1)
 
     let handled = 0
-    const replaced = server._variableAccessories.slice(0, -1)
+    const replaced = seen.slice(0, -1)
+    expect(replaced.length).to.be(3)
     replaced.forEach(accessory => { accessory.updateCharacteristic = () => { handled++ } })
 
     server._ccu.fireVariableEvent(NAME, 'false')
