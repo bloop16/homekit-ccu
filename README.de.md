@@ -56,6 +56,8 @@ Die [Geräteliste](doc/de/devices.md) zeigt jede Gerätefamilie mit ihren Modell
 
 Für die Installation braucht die CCU keinen Internetzugang. Fortschritt und Fehler landen in `/var/log/homekit-ccu.log`.
 
+Eine CCU-Sicherung enthält die Konfiguration und die HomeKit-Kopplung, aber nicht das Programm. Nach dem Zurückspielen, z. B. auf eine neue SD-Karte, lädt HomeKit-CCU beim ersten Start seine Version von GitHub und installiert sich selbst neu; das dauert ein paar Minuten. Ohne Internetzugang installiere das Paket wie oben von Hand, deine Einrichtung bleibt erhalten. Bei Sicherungen mit Version 0.2.3 oder älter ist die Installation von Hand immer nötig.
+
 ## Umstieg von hap-homematic?
 
 hap-homematic muss zuerst weg, deine Einrichtung kommt mit dessen Datensicherung mit:

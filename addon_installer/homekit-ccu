@@ -11,6 +11,8 @@ RCD_DIR=${CONFIG_DIR}/rc.d
 PIDFILE=/var/run/homekit-ccu.pid
 VER=0.2.3
 REQUIRED_MAJOR=22
+# the add-on package of a version is ${RELEASE_URL}/v<version>/homekit-ccu-<version>.tar.gz
+RELEASE_URL=https://github.com/bloop16/homekit-ccu/releases/download
 LOGFILE=/var/log/homekit-ccu.log
 LOCKFILE=/var/run/homekit-ccu-install.lock
 LIGHTTPD_CONF_DIR=/etc/config/lighttpd
@@ -59,7 +61,7 @@ reload_lighttpd() {
 }
 
 usage() {
-	cmds=$(grep -oE '^([a-z_]+)\(\)' "$0" | sed 's/()//g' | grep -v '^usage$\|^log$\|^check_\|^remove_\|^uninstall_' | tr '\n' '|' | sed 's/|$//')
+	cmds=$(grep -oE '^([a-z_]+)\(\)' "$0" | sed 's/()//g' | grep -v '^usage$\|^log$\|^check_\|^remove_\|^uninstall_\|^download_\|^restore_' | tr '\n' '|' | sed 's/|$//')
 	echo "Usage: $0 {${cmds}}" >&2
 }
 
@@ -232,6 +234,69 @@ background_install() {
 }
 
 # ------------------------------------------------------------------
+# Install again after a restored CCU backup
+# ------------------------------------------------------------------
+
+# Puts the npm package of this version where install() expects it, from the release on GitHub.
+# Tried up to 10 times within about 11 minutes: right after the boot the network may not be up
+# or the clock not set yet (the certificate check fails then).
+download_package() {
+  local PKG="${ADDONCFG_DIR}/etc/homekit-ccu.tgz"
+  local TRY=1 TMP CODE
+  TMP=$(mktemp -d /tmp/homekit-ccu-download.XXXXXX) || return 1
+  # a package can be there already: of a failed install, or uploaded in the WebUI meanwhile
+  until [ -f "${PKG}" ] && gzip -t "${PKG}" 2>/dev/null; do
+    log "restore" "Downloading HomeKit-CCU ${VER} (try ${TRY} of 10)."
+    CODE=$(curl -fsSL --connect-timeout 20 --max-time 600 -o "${TMP}/addon.tar.gz" -w '%{http_code}' \
+      "${RELEASE_URL}/v${VER}/homekit-ccu-${VER}.tar.gz" 2>>${LOGFILE})
+    # both archives are read to their end, so an incomplete download is not installed
+    if [ $? -eq 0 ] && tar -xzf "${TMP}/addon.tar.gz" -C "${TMP}" homekit-ccu.tgz 2>>${LOGFILE} \
+      && gzip -t "${TMP}/homekit-ccu.tgz" 2>>${LOGFILE}; then
+      mkdir -p "${ADDONCFG_DIR}/etc" && mv -f "${TMP}/homekit-ccu.tgz" "${PKG}" && continue
+      break
+    fi
+    if [ "${CODE}" = "404" ]; then
+      log "restore" "ERROR: GitHub has no release ${VER}."
+      break
+    fi
+    [ ${TRY} -ge 10 ] && break
+    log "restore" "Download failed, next try in $((TRY * 15)) seconds."
+    sleep $((TRY * 15))
+    TRY=$((TRY + 1))
+  done
+  rm -rf "${TMP}"
+  [ -f "${PKG}" ]
+}
+
+# The program directory is not part of a CCU backup (.nobackup), this script and the configuration
+# are. After a restore only the program is missing; it is installed again in the background, since
+# the CCU waits for "start" while it boots.
+restore_server() {
+  exec 9>"$LOCKFILE"
+  if ! flock -n 9; then
+    log "restore" "The program is missing, its installation is already running."
+    return 0
+  fi
+  log "restore" "The program is missing (restored CCU backup?), installing it again in the background."
+  (
+    # also part of the backup: monit would restart the missing server and raise an alarm each time.
+    # The server writes it again when it runs.
+    if [ -f "${MONIT_DIR}/monit_${ADDON_NAME}.cfg" ]; then
+      rm -f "${MONIT_DIR}/monit_${ADDON_NAME}.cfg"
+      if [ -x "${MONIT_BIN}" ]; then
+        "${MONIT_BIN}" reload >> ${LOGFILE} 2>&1 || log "restore" "monit reload failed, continuing."
+      fi
+    fi
+    if check_node_version && download_package && install; then
+      start
+    else
+      log "restore" "ERROR: HomeKit-CCU was not installed again. The next start tries it again, or install the package from https://github.com/bloop16/homekit-ccu/releases by hand. Configuration and HomeKit pairing are kept."
+    fi
+    flock -u 9 >>${LOGFILE} 2>&1
+  ) >/dev/null 2>&1 &
+}
+
+# ------------------------------------------------------------------
 # Uninstall functions
 # ------------------------------------------------------------------
 
@@ -350,6 +415,10 @@ start_debug() {
 }
 
 start() {
+	if [ ! -f "${MODULE_DIR}/index.js" ]; then
+		restore_server
+		return
+	fi
 	log "start" "Starting HomeKit-CCU."
 	start-stop-daemon --start --quiet --oknodo --make-pidfile --background --pidfile $PIDFILE --startas "node" -- "$MODULE_DIR/index.js"
 	log "start" "HomeKit-CCU started, log may be found at ${LOGFILE}."

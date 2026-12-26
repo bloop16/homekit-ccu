@@ -41,7 +41,22 @@ echo '{}' > package-lock.json`,
   logger: '#!/bin/sh\nexit 0',
   // records the Tcl scripts the installer hands over (the firewall), one after the other
   tclsh: '#!/bin/sh\n{ cat; echo "#--- end of script"; } >> "$STUB_CALLS.tcl"\necho "tclsh OWNED_PORTS=$OWNED_PORTS" >> "$STUB_CALLS"',
-  sleep: '#!/bin/sh\nexit 0'
+  sleep: '#!/bin/sh\nexit 0',
+  // curl answers one word of STUB_CURL per call (the last one again): ok, cut (half the archive), or
+  // an http code, 000 without a network
+  curl: `#!/bin/sh
+echo "curl $*" >> "$STUB_CALLS"
+N=$(grep -c '^curl ' "$STUB_CALLS")
+while [ "$1" != "-o" ]; do shift; done
+OUT=$2
+set -- \${STUB_CURL:-000}
+[ "$N" -gt $# ] && N=$#
+shift $((N - 1))
+case "$1" in
+  ok) cat "$STUB_PACKAGE" > "$OUT"; printf 200 ;;
+  cut) head -c 5000 "$STUB_PACKAGE" > "$OUT"; printf 200 ;;
+  *) echo "curl: ($1)" >&2; printf "$1"; exit 22 ;;
+esac`
 }
 
 const setup = () => {
@@ -71,6 +86,9 @@ const setup = () => {
     expect(line.test(script)).to.be(true) // the installer must keep defining ${name} on its own line
     script = script.replace(line, `${name}=${value}`)
   })
+  // the download directory of a restored backup goes to the scratch directory as well
+  expect(script).to.contain('mktemp -d /tmp/homekit-ccu-download.')
+  script = script.replace('mktemp -d /tmp/', `mktemp -d ${root}/`)
   const installer = path.join(root, 'homekit-ccu')
   fs.writeFileSync(installer, script, { mode: 0o755 })
   const addonDir = path.join(root, 'addons', 'homekit-ccu')
@@ -223,6 +241,8 @@ describe('HomeKit-CCU addon installer', () => {
   })
 
   it('reset deletes the configuration and the pairing, stopping the server first', () => {
+    fs.mkdirSync(t.moduleDir, { recursive: true })
+    fs.writeFileSync(path.join(t.moduleDir, 'index.js'), '')
     const configDir = path.join(t.root, 'config', 'addons', 'homekit-ccu')
     fs.mkdirSync(path.join(configDir, 'persist'), { recursive: true })
     fs.writeFileSync(path.join(configDir, 'config.json'), '{}')
@@ -238,6 +258,8 @@ describe('HomeKit-CCU addon installer', () => {
   })
 
   it('reset starts the server also without a configuration directory', () => {
+    fs.mkdirSync(t.moduleDir, { recursive: true })
+    fs.writeFileSync(path.join(t.moduleDir, 'index.js'), '')
     expect(t.run('reset').status).to.be(0)
     expect(t.callLog()).to.contain('--start')
   })
@@ -311,6 +333,127 @@ describe('HomeKit-CCU addon installer', () => {
     }
     expect(t.callLog()).not.to.contain('start-stop-daemon --start')
     expect(t.log()).not.to.contain('Starting HomeKit-CCU')
+  })
+
+  // a CCU backup holds the rc.d script and the configuration, but not the program (.nobackup)
+  describe('start after a restored CCU backup (#69)', function () {
+    this.timeout(15000)
+    const configDir = () => path.join(t.root, 'config', 'addons', 'homekit-ccu')
+    const pkg = () => path.join(configDir(), 'etc', 'homekit-ccu.tgz')
+    const monitCfg = () => path.join(t.root, 'monit', 'monit_homekit-ccu.cfg')
+    const downloads = () => t.callLog().split('\n').filter(line => line.startsWith('curl '))
+    const leftovers = () => fs.readdirSync(t.root).filter(name => name.startsWith('homekit-ccu-download'))
+    let release
+
+    beforeEach(() => {
+      // a release archive like genscript.sh builds it; random content, so half of it is really cut off
+      const dir = path.join(t.root, 'release')
+      fs.mkdirSync(dir)
+      fs.writeFileSync(path.join(dir, 'program'), require('crypto').randomBytes(20000))
+      childProcess.execFileSync('tar', ['-czf', 'homekit-ccu.tgz', 'program'], { cwd: dir })
+      childProcess.execFileSync('tar', ['-czf', 'release.tar.gz', 'homekit-ccu.tgz'], { cwd: dir })
+      release = path.join(dir, 'release.tar.gz')
+      // what the backup brings back
+      fs.mkdirSync(configDir(), { recursive: true })
+      fs.writeFileSync(path.join(configDir(), 'config.json'), '{"kept":true}')
+      fs.mkdirSync(t.addonDir, { recursive: true })
+      fs.writeFileSync(path.join(t.addonDir, '.nobackup'), '')
+      fs.mkdirSync(path.dirname(monitCfg()), { recursive: true })
+      fs.writeFileSync(monitCfg(), 'check process homekit-ccu')
+    })
+
+    const startAndWait = async (curl, env = {}) => {
+      const res = t.run('start', { STUB_CURL: curl, STUB_PACKAGE: release, ...env })
+      expect(res.status).to.be(0)
+      const begin = Date.now()
+      // the lock is released at the very end
+      while (childProcess.spawnSync('flock', ['-n', path.join(t.root, 'homekit-ccu-install.lock'), 'true']).status !== 0) {
+        if (Date.now() - begin > 12000) throw new Error('the installation did not finish: ' + t.log())
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      expect(leftovers()).to.eql([])
+      expect(fs.readFileSync(path.join(configDir(), 'config.json'), 'utf8')).to.be('{"kept":true}')
+    }
+    const expectInstalled = () => {
+      expect(fs.existsSync(path.join(t.moduleDir, 'index.js'))).to.be(true)
+      expect(t.callLog()).to.contain('start-stop-daemon --start')
+      expect(fs.existsSync(pkg())).to.be(false)
+    }
+    const expectNotInstalled = () => {
+      expect(t.callLog()).not.to.contain('start-stop-daemon --start')
+      expect(t.log()).not.to.contain('HomeKit-CCU started')
+      expect(t.log()).to.contain('was not installed again')
+    }
+
+    it('installs the release of its own version again and starts the server', async () => {
+      await startAndWait('ok')
+      expectInstalled()
+      const version = /^VER=(.*)$/m.exec(fs.readFileSync(INSTALLER, 'utf8'))[1]
+      expect(downloads().length).to.be(1)
+      expect(downloads()[0]).to.contain(`https://github.com/bloop16/homekit-ccu/releases/download/v${version}/homekit-ccu-${version}.tar.gz`)
+      expect(downloads()[0]).not.to.match(/ (-k|--insecure)/)
+    })
+
+    it('removes the monit config of the backup, monit would restart the missing server', async () => {
+      await startAndWait('ok')
+      expect(fs.existsSync(monitCfg())).to.be(false)
+      expect(t.callLog()).to.contain('monit reload')
+    })
+
+    it('tries again while the network is not up and after an incomplete download', async () => {
+      await startAndWait('000 503 cut ok')
+      expectInstalled()
+      expect(downloads().length).to.be(4)
+    })
+
+    it('gives up after 10 tries', async () => {
+      await startAndWait('000')
+      expectNotInstalled()
+      expect(downloads().length).to.be(10)
+    })
+
+    it('does not try again when the release does not exist', async () => {
+      await startAndWait('404')
+      expectNotInstalled()
+      expect(downloads().length).to.be(1)
+      expect(t.log()).to.contain('GitHub has no release')
+    })
+
+    it('uses a package that is there already without a download', async () => {
+      fs.mkdirSync(path.dirname(pkg()), { recursive: true })
+      fs.copyFileSync(path.join(path.dirname(release), 'homekit-ccu.tgz'), pkg())
+      await startAndWait('000')
+      expectInstalled()
+      expect(downloads()).to.eql([])
+    })
+
+    it('downloads nothing when Node.js is too old', async () => {
+      await startAndWait('ok', { STUB_NODE_VERSION: 'v20.11.0' })
+      expectNotInstalled()
+      expect(downloads()).to.eql([])
+      expect(t.log()).to.contain('too old')
+    })
+
+    it('leaves an installation that is running alone', () => {
+      const lock = path.join(t.root, 'homekit-ccu-install.lock')
+      const res = childProcess.spawnSync('flock', [lock, '/bin/sh', path.join(t.root, 'homekit-ccu'), 'start'], {
+        cwd: t.root,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${path.join(t.root, 'bin')}:${process.env.PATH}`, STUB_CALLS: t.calls }
+      })
+      expect(res.status).to.be(0)
+      expect(t.log()).to.contain('already running')
+      expect(t.callLog()).to.be('')
+    })
+
+    it('downloads nothing at a normal start', () => {
+      fs.mkdirSync(t.moduleDir, { recursive: true })
+      fs.writeFileSync(path.join(t.moduleDir, 'index.js'), '')
+      expect(t.run('start').status).to.be(0)
+      expect(downloads()).to.eql([])
+      expect(t.callLog()).to.contain('start-stop-daemon --start')
+      expect(fs.existsSync(monitCfg())).to.be(true)
+    })
   })
 
   // OpenCCU: lighttpd-angel runs lighttpd, monit watches both by their pid files
