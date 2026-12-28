@@ -56,6 +56,8 @@ The [device list](doc/devices.md) shows every family with the models and how the
 
 The CCU needs no internet access for the installation. Progress and errors go to `/var/log/homekit-ccu.log`.
 
+A CCU backup contains the configuration and the HomeKit pairing, but not the program. After restoring one, e.g. on a new SD card, HomeKit-CCU downloads its version from GitHub at the first start and installs itself again; this takes a few minutes. Without internet access install the package by hand as above, your setup is kept. Backups made with version 0.2.3 or older always need the installation by hand.
+
 ## Coming from hap-homematic?
 
 hap-homematic has to go first, your setup comes along with its backup:
