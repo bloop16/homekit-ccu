@@ -9,7 +9,7 @@ ADDONWWW_DIR=${CONFIG_DIR}/addons/www/${ADDON_NAME}
 NPMCACHE_DIR=/tmp/homekit-ccu-cache
 RCD_DIR=${CONFIG_DIR}/rc.d
 PIDFILE=/var/run/homekit-ccu.pid
-VER=0.2.3
+VER=0.2.4-rc.1
 REQUIRED_MAJOR=22
 # the add-on package of a version is ${RELEASE_URL}/v<version>/homekit-ccu-<version>.tar.gz
 RELEASE_URL=https://github.com/bloop16/homekit-ccu/releases/download

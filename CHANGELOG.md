@@ -6,6 +6,8 @@ All notable changes to HomeKit-CCU are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - unreleased
+
 ### Added
 - A system variable shown as sensor (bool variable as contact, motion, leak, occupancy or smoke sensor) has the setting *Reverse the values*. The type *Contact* shows a variable that is on as closed, as hap-homematic did; for a variable like "heating on" that reads the wrong way round ([#64](https://github.com/bloop16/homekit-ccu/issues/64)). With the setting it shows as open. Without it a sensor stays as it is.
 
